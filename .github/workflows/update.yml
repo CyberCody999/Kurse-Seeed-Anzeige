@@ -1,7 +1,7 @@
 name: Kurse aktualisieren
 on:
   schedule:
-    - cron: "7 */4 * * *"
+    - cron: "23 * * * *"
   workflow_dispatch:
 permissions:
   contents: write
@@ -10,14 +10,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Ist das Bild alt genug?
+        id: alter
+        run: |
+          letzte=$(git log -1 --format=%ct -- kurse.png)
+          alter=$(( $(date +%s) - ${letzte:-0} ))
+          if [ "$GITHUB_EVENT_NAME" != "schedule" ] || [ "$alter" -gt 12600 ]; then
+            echo "neu=ja" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-python@v5
+        if: steps.alter.outputs.neu == 'ja'
         with:
           python-version: "3.12"
       - run: pip install playwright
+        if: steps.alter.outputs.neu == 'ja'
       - run: python bild-erstellen.py
+        if: steps.alter.outputs.neu == 'ja'
         env:
           ALPHA_VANTAGE_KEY: ${{ secrets.ALPHA_VANTAGE_KEY }}
-      - run: |
+      - name: Bild speichern
+        if: steps.alter.outputs.neu == 'ja'
+        run: |
           git config user.name "kurse-bot"
           git config user.email "kurse-bot@users.noreply.github.com"
           git add kurse.png
